@@ -1,0 +1,143 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LeadVisibility {
+  ASSIGNED_ONLY
+  ALL_ORG
+}
+
+enum PermissionGroup {
+  LEADS
+  TEAM
+  ROLES
+  ORGANISATION
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum LeadPriority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum LeadSource {
+  WEBSITE
+  REFERRAL
+  LINKEDIN
+  COLD_CALL
+  EMAIL_CAMPAIGN
+  PARTNER
+  OTHER
+}
+
+model Organisation {
+  id        String   @id @default(uuid())
+  name      String
+  ownerId   String?  @unique
+  owner     User?    @relation("OrganisationOwner", fields: [ownerId], references: [id], onDelete: SetNull)
+  users     User[]   @relation("OrganisationUsers")
+  roles     Role[]
+  leads     Lead[]
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model User {
+  id                String        @id @default(uuid())
+  email             String        @unique
+  passwordHash      String
+  firstName         String
+  lastName          String
+  jobTitle          String?
+  phone             String?
+  isActive          Boolean       @default(true)
+  isOwner           Boolean       @default(false)
+  organisationId    String
+  organisation      Organisation  @relation("OrganisationUsers", fields: [organisationId], references: [id], onDelete: Cascade)
+  ownedOrganisation Organisation? @relation("OrganisationOwner")
+  roleId            String?
+  role              Role?         @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  assignedLeads     Lead[]        @relation("AssignedLeads")
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([organisationId])
+  @@index([roleId])
+}
+
+model Role {
+  id              String           @id @default(uuid())
+  name            String
+  description     String?
+  leadVisibility  LeadVisibility   @default(ASSIGNED_ONLY)
+  organisationId  String
+  organisation    Organisation     @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  rolePermissions RolePermission[]
+  users           User[]
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  @@unique([organisationId, name])
+  @@index([organisationId])
+}
+
+model Permission {
+  id              String           @id @default(uuid())
+  key             String           @unique
+  group           PermissionGroup
+  label           String
+  description     String
+  ownerOnly       Boolean          @default(false)
+  rolePermissions RolePermission[]
+  createdAt       DateTime         @default(now())
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  role         Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  assignedAt   DateTime   @default(now())
+
+  @@id([roleId, permissionId])
+  @@index([permissionId])
+}
+
+model Lead {
+  id             String       @id @default(uuid())
+  firstName      String
+  lastName       String
+  email          String
+  phone          String?
+  companyName    String?
+  jobTitle       String?
+  source         LeadSource   @default(WEBSITE)
+  status         LeadStatus   @default(NEW)
+  priority       LeadPriority @default(MEDIUM)
+  description    String?
+  organisationId String
+  organisation   Organisation @relation(fields: [organisationId], references: [id], onDelete: Cascade)
+  assignedToId   String?
+  assignedTo     User?        @relation("AssignedLeads", fields: [assignedToId], references: [id], onDelete: SetNull)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([organisationId, email])
+  @@index([organisationId])
+  @@index([assignedToId])
+  @@index([organisationId, status])
+  @@index([organisationId, priority])
+}
